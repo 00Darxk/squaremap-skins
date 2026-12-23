@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "squaremap-skins",
+	"version": "${version}",
+	"name": "Squaremap Skins",
+	"description": "A fabric mod that is an extension for the SquareMap mod for Minecraft Fabric. It adds support for custom skins and offline mode. Inspired by squaremap-skins plugin",
+	"authors": [
+		"00Darxk"
+	],
+	"contact": {
+		"homepage": "https://github.com/00Darxk",
+		"sources": "https://github.com/00Darxk/squaremap-skins",
+		"issues": "https://github.com/00Darxk/squaremap-skins/issues"
+	},
+	"license": "LGPL-3.0",
+	"icon": "assets/squaremap-skins/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"rxk.squaremap.skins.SquaremapSkins"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*",
+		"squaremap": "*"
+	}
+}
