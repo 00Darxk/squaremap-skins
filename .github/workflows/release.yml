@@ -34,6 +34,7 @@ jobs:
 
   release:
     name: "Draft release ${{ inputs.tag }}"
+    needs: [build]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
