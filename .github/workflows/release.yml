@@ -50,5 +50,5 @@ jobs:
           tag_name: ${{ inputs.tag }}
           name: ${{ inputs.tag }}
           target_commitsh: ${{ github.sha }}
-          files: artifacts/**
+          files: squaremap-skins-*
           fail_on_unmatched_files: false
