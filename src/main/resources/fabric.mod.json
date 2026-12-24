@@ -3,7 +3,7 @@
 	"id": "squaremap-skins",
 	"version": "${version}",
 	"name": "Squaremap Skins",
-	"description": "A fabric mod that is an extension for the SquareMap mod for Minecraft Fabric. It adds support for custom skins and offline mode. Inspired by squaremap-skins plugin",
+	"description": "A fabric mod that is an extension for the SquareMap mod for Minecraft Fabric. It adds support for custom skins in offline mode. Inspired by squaremap-skins plugin",
 	"authors": [
 		"00Darxk"
 	],

@@ -1,35 +1,26 @@
 package rxk.squaremap.skins;
 
-import com.mojang.authlib.properties.Property;
-import com.mojang.authlib.properties.PropertyMap;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
-import org.json.simple.JSONArray;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
+import org.apache.commons.io.IOUtils;
+import org.json.JSONObject;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+import org.yaml.snakeyaml.DumperOptions;
+import org.yaml.snakeyaml.Yaml;
 import xyz.jpenilla.squaremap.api.SquaremapProvider;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.*;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Base64;
-
-import org.json.simple.JSONObject;
+import java.util.*;
 
 public class SquaremapSkins implements ModInitializer {
 	public static final String MOD_ID = "squaremap-skins";
@@ -39,9 +30,20 @@ public class SquaremapSkins implements ModInitializer {
 	// That way, it's clear which mod wrote info, warnings, and errors.
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
+	private static final String DEFAULT_AVATAR_URL = "https://mc-heads.net/avatar/";
+
+	private static final String DEFAULT_NAME_TO_UUID_URL = "https://api.mojang.com/users/profiles/minecraft/";
+
 	private static File skinsDir;
 
-	private static Path usercache;
+	private static File usercache;
+
+	private static File configFile;
+
+	private static JSONObject nameToUUID;
+
+	private static HashMap<String, String> config;
+
 
     @Override
 	public void onInitialize() {
@@ -49,107 +51,91 @@ public class SquaremapSkins implements ModInitializer {
 		// However, some things (like resources) may still be uninitialized.
 		// Proceed with mild caution.
 
+		try {
+			loadFiles();
+			loadAndSaveConfig();
+		} catch (Exception e) {
+			LOGGER.error("Could not complete setup", e);
+			return;
+        }
+
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			ServerPlayerEntity player = handler.player;
+			String name = player.getName().getString();
+			saveTexture(name, getAvatarURL(name));
+
+			try {
+				Files.writeString(usercache.toPath(),nameToUUID.toString());
+			} catch (Exception e) {
+				LOGGER.error("Could not save usercache to file, {}", nameToUUID.toString(), e);
+			}
+		});
+	}
+
+	private void loadFiles() throws Exception {
 		skinsDir = new File(SquaremapProvider.get().webDir().toFile(), "skins");
 		if (!skinsDir.exists() && !skinsDir.mkdirs()) {
 			LOGGER.error("Could not create skins directory!");
 			LOGGER.error("Check your file permissions and try again");
-			return;
+			throw new RuntimeException();
 		}
 
-		File cacheDir = new File(SquaremapProvider.get().webDir().toFile().getParent(), "cache");
-		if (!cacheDir.exists() && !cacheDir.mkdirs()) {
-			LOGGER.error("Could not create cache directory!");
-			LOGGER.error("Check your file permissions and try again");
-			return;
-		}
-		usercache = new File(cacheDir, "usercache.json").toPath();
-
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-			ServerPlayerEntity player = handler.player;
-			String url = getTextureOnline(player);
-
-			if (url == null) { url = getTextureOffline(player.getName().toString()); }
-
-			saveTexture(player.getName().toString(), url);
-		});
-	}
-
-	private static @Nullable String getTrimUUID(String name) throws IOException, InterruptedException, ParseException, URISyntaxException {
-		JSONObject cache;
-
-		try (Reader in = Files.newBufferedReader(usercache)) {
-			cache = (JSONObject) new JSONParser().parse(in);
-		}
-
-		if (cache.get(name) != null) { return (String) cache.get(name); }
-
-		URL playerDBURL = new URL("https://playerdb.co/api/player/minecraft/" + name);
-		HttpClient client = HttpClient.newHttpClient();
-		HttpRequest request = HttpRequest.newBuilder()
-				.uri(playerDBURL.toURI())
-				.build();
-
-		HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-		JSONObject root = (JSONObject) new JSONParser().parse(response.body());
-		if (!"player.found".equals((String)root.get("code"))) { return null; }
-		JSONObject data = (JSONObject) root.get("data");
-		JSONObject player = (JSONObject) data.get("player");
-		String id = (String) player.get("id");
-		cache.put(name, id);
-
-		try (Writer out = Files.newBufferedWriter(usercache)) {
-			cache.writeJSONString(out);
-		}
-
-		JSONObject property = (JSONObject) ((JSONArray) data.get("property")).getFirst();
-		String texture = (String) property.get("value");
-
-		return extractURL(texture);
-	}
-
-	private static @Nullable String getTextureOffline(String name) {
-		try {
-			String id = getTrimUUID(name);
-			URL url = new URL("https://sessionserver.mojang.com/session/minecraft/profile/" + id);
-			InputStreamReader read = new InputStreamReader(url.openStream());
-			JSONObject textureProperty = (JSONObject) ((JSONArray) ((JSONObject) new JSONParser().parse(read)).get("property")).getFirst();
-			String texture = (String) textureProperty.get("value");
-
-			return extractURL(texture);
-		} catch (Exception e) {
-            e.printStackTrace();
-        }
-
-		return null;
-	}
-
-	private static @Nullable String getTextureOnline(@NonNull ServerPlayerEntity player) {
-		PropertyMap pm = player.getGameProfile().getProperties();
+		usercache = new File(SquaremapProvider.get().webDir().toFile(), "usercache.json");
 
 		try {
-			Property property = pm.get("textures").iterator().next();
-			String data = property.value();
-			return extractURL(data);
-		} catch (Exception e) {
+			String jsonText = Files.readString(usercache.toPath());
+			nameToUUID = new JSONObject(jsonText);
+		} catch (IOException e) {
 			e.printStackTrace();
+			nameToUUID = new JSONObject();
 		}
 
-		return null;
+		configFile = new File(SquaremapProvider.get().webDir().getParent().toFile(), "skins-config.yml");
 	}
 
-	private static String extractURL(String b64data) throws ParseException {
-		byte[] base64 = Base64.getDecoder().decode(b64data);
-		String json = new String(base64);
-		JSONObject obj = (JSONObject) new JSONParser().parse(json);
-		JSONObject obj2 = (JSONObject) obj.get("textures");
-		JSONObject obj3 = (JSONObject) obj2.get("SKIN");
-		return (String) obj3.get("url");
+	private void loadAndSaveConfig() {
+		final DumperOptions options = new DumperOptions();
+		options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+		options.setPrettyFlow(true);
+		final Yaml yaml = new Yaml(options);
+		try {
+			InputStream inputStream = new FileInputStream(configFile);
+			config = yaml.load(inputStream);
+			return;
+        } catch (Exception e) {
+			LOGGER.error("Could not load config {}", config, e);
+		}
+
+		config = new HashMap<>();
+		config.putIfAbsent("avatar-url", DEFAULT_AVATAR_URL);
+		config.putIfAbsent("name-to-uuid-url", DEFAULT_NAME_TO_UUID_URL);
+
+		try {
+			FileWriter writer = new FileWriter(configFile);
+			yaml.dump(config, writer);
+        } catch (Exception e) {
+			LOGGER.error("Could not save config {}", config);
+		}
+	}
+
+	public @Nullable String getAvatarURL(@NonNull String name) {
+		if (!nameToUUID.has(name)) {
+			try {
+				URL url = new URL(config.get("name-to-uuid-url") + name);
+				String jsonText = IOUtils.toString(url, StandardCharsets.UTF_8);
+				JSONObject root = new JSONObject(jsonText);
+				String id = root.getString("id");
+				nameToUUID.put(name, id);
+			} catch (Exception e) {
+				LOGGER.error("Could not complete request for {}", name, e);
+			}
+		}
+		return config.get("avatar-url") + nameToUUID.getString(name);
 	}
 
 	private void saveTexture(String name, String url) {
 		try {
-			BufferedImage img = ImageIO.read(new URL(url)).getSubimage(8, 8, 8, 8);
+			BufferedImage img = ImageIO.read(new URL(url + "/16/"));
 			File file = new File(skinsDir, name + ".png");
 			ImageIO.write(img, "png", file);
 		} catch (Exception e) {

@@ -1,26 +1,17 @@
 plugins {
 	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
-	id 'maven-publish'
 }
 
 repositories {
-	// Add repositories to retrieve artifacts from in here.
-	// You should only use this when depending on other mods because
-	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
-	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
-	// for more information about repositories.
-	maven{
-		url = uri("https://mvnrepository.com/artifact/xyz.jpenilla/squaremap-api")
-	}
+	maven { url 'https://mvnrepository.com/artifact/xyz.jpenilla/squaremap-api' }
+	maven { url 'https://mvnrepository.com/artifact/org.json/json' }
+	maven { url 'https://mvnrepository.com/artifact/org.yaml/snakeyaml' }
 }
 
 loom {
-	splitEnvironmentSourceSets()
-
 	mods {
 		"squaremap-skins" {
 			sourceSet sourceSets.main
-			sourceSet sourceSets.client
 		}
 	}
 }
@@ -35,8 +26,13 @@ dependencies {
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	// Source: https://mvnrepository.com/artifact/xyz.jpenilla/squaremap-api
-	implementation("xyz.jpenilla:squaremap-api:1.4.4")
-	implementation("com.googlecode.json-simple:json-simple:1.1")
+	implementation("xyz.jpenilla:squaremap-api:${squaremap_api_version}")
+	// Source: https://mvnrepository.com/artifact/org.json/json
+	implementation("org.json:json:${org_json_version}")
+	include("org.json:json:${org_json_version}")
+	// Source: https://mvnrepository.com/artifact/org.yaml/snakeyaml
+	implementation("org.yaml:snakeyaml:${snakeyaml_version}")
+	include("org.yaml:snakeyaml:${snakeyaml_version}")
 }
 
 processResources {
@@ -53,11 +49,6 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 java {
-	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-	// if it is present.
-	// If you remove this line, sources will not be generated.
-	withSourcesJar()
-
 	sourceCompatibility = JavaVersion.VERSION_21
 	targetCompatibility = JavaVersion.VERSION_21
 }
